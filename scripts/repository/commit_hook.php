@@ -8,7 +8,8 @@ $args->setTagline(pht('Git post-receive hook'));
 $args->setSynopsis(<<<EOHELP
 **commit_hook.php** [__options__]
     A Git post-receive hook that makes a HTTP GET request for pushes to
-    non-tracked branches.
+    non-tracked branches, once for each URI the repository can be cloned
+    from.
 EOHELP
   );
 $args->parseStandardArguments();
@@ -17,7 +18,10 @@ $args->parse(
     [
       'name'  => 'url',
       'param' => 'template',
-      'help'  => pht('The URL to make a HTTP request to.'),
+      'help'  => pht(
+        'The URL to make a HTTP request to. `%s` is replaced by each of the '.
+        'repository\'s clone URIs in turn.',
+        '${repository.uri}'),
     ],
   ]);
 
@@ -55,6 +59,29 @@ if ($stdin === false) {
   throw new PhutilArgumentUsageException(pht('Failed to read stdin!'));
 }
 
+// There are several ways to reference clone URIs:
+// - short name: `/source/<name>.git`
+// - callsign: `/diffusion/<callsign>/<name>.git`
+// - ID: `/diffusion/<id>/...`
+// Receivers are configured to listen to only one of these forms, so something could break
+// if e.g. a repository which used to only have a call sign is given a short name
+// (the priority is decided by Phabricator)
+//
+// So make a request for every clone URI, not only the preferred one.
+$clone_uris = (new PhabricatorRepositoryQuery())
+  ->setViewer(PhabricatorUser::getOmnipotentUser())
+  ->withPHIDs([$repository->getPHID()])
+  ->needURIs(true)
+  ->executeOne()
+  ->getCloneURIs();
+$clone_uris = array_unique(
+  array_map(
+    function (PhabricatorRepositoryURI $uri): string {
+      return (string)$uri->getEffectiveURI();
+    },
+    $clone_uris));
+
+$futures = [];
 foreach (phutil_split_lines($stdin, false) as $line) {
   list($old_commit, $new_commit, $ref) = explode(' ', $line, 3);
 
@@ -69,20 +96,25 @@ foreach (phutil_split_lines($stdin, false) as $line) {
     continue;
   }
 
-  // See @{method:PhabricatorRepositoryCommit::getBuildVariables}.
-  $variables = [
-    'branch'         => $branch,
-    'commit'         => $new_commit,
-    'repository.uri' => $repository->getPublicCloneURI(),
-  ];
+  foreach ($clone_uris as $clone_uri) {
+    // See @{method:PhabricatorRepositoryCommit::getBuildVariables}.
+    $variables = [
+      'branch'         => $branch,
+      'commit'         => $new_commit,
+      'repository.uri' => $clone_uri,
+    ];
 
-  $uri = varsprintf('vurisprintf', $args->getArg('url'), $variables);
-  $uri = new PhutilURI($uri);
+    $uri = varsprintf('vurisprintf', $args->getArg('url'), $variables);
+    $uri = new PhutilURI($uri);
 
-  $future = (new HTTPSFuture($uri))
-    ->setMethod('GET')
-    ->setTimeout(10);
+    $futures[] = (new HTTPSFuture($uri))
+      ->setMethod('GET')
+      ->setTimeout(10);
+  }
+}
 
+// The push waits for this hook, so make the requests in parallel.
+foreach ((new FutureIterator($futures))->limit(8) as $future) {
   list($status, $body, $headers) = $future->resolve();
 
   if (strlen($body) > 0) {
