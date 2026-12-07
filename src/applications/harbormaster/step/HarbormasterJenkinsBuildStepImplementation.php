@@ -24,7 +24,7 @@ final class HarbormasterJenkinsBuildStepImplementation
 To build **commits** with Jenkins:
 
   - You must configure a Jenkins pipeline for that repository; and
-  - The pipeline must use the canonical Diffusion URL.
+  - The pipeline's remote must be one of the repository's clone URIs.
 EOTEXT
     );
   }
@@ -46,9 +46,6 @@ EOTEXT
         pht('This object does not support builds with Jenkins.'));
     }
 
-    $uri = new PhutilURI($this->getSetting('uri'));
-    $build_variables = $object->getBuildVariables();
-
     $branches = $this->getBranches($object);
 
     if (!$branches) {
@@ -59,28 +56,35 @@ EOTEXT
           $object->getCommitIdentifier()));
     }
 
-    $query = array(
-      'url'      => $build_variables['repository.uri'],
-      'commit'   => $object->getCommitIdentifier(),
-      'branches' => implode(',', $branches),
-    );
+    // Jenkins can be configured with any one of the clone URIs.
+    // Make a request for all URIs, not only the preferred one.
+    $futures = array();
+    foreach (phlab_clone_uris($object->getRepository()) as $clone_uri) {
+      $uri = id(new PhutilURI($this->getSetting('uri')))
+        ->setPath('/git/notifyCommit')
+        ->setQueryParams(
+          array(
+            'url'      => $clone_uri,
+            'commit'   => $object->getCommitIdentifier(),
+            'branches' => implode(',', $branches),
+          ));
 
-    $uri->setQueryParams($query);
-    $uri->setPath('/git/notifyCommit');
+      $futures[] = id(new HTTPSFuture($uri))
+        ->setMethod('GET')
+        ->setTimeout(60);
+    }
 
-    $future = id(new HTTPSFuture($uri))
-      ->setMethod('GET')
-      ->setTimeout(60);
+    $this->resolveFutures($build, $build_target, $futures);
 
-    $this->resolveFutures(
-      $build,
-      $build_target,
-      array($future));
+    $failed = false;
+    foreach ($futures as $future) {
+      $this->logHTTPResponse($build, $build_target, $future, pht('Jenkins'));
 
-    $this->logHTTPResponse($build, $build_target, $future, pht('Jenkins'));
+      list($status) = $future->resolve();
+      $failed = $failed || $status->isError();
+    }
 
-    list($status, $body) = $future->resolve();
-    if ($status->isError()) {
+    if ($failed) {
       throw new HarbormasterBuildFailureException();
     }
   }

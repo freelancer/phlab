@@ -59,27 +59,8 @@ if ($stdin === false) {
   throw new PhutilArgumentUsageException(pht('Failed to read stdin!'));
 }
 
-// There are several ways to reference clone URIs:
-// - short name: `/source/<name>.git`
-// - callsign: `/diffusion/<callsign>/<name>.git`
-// - ID: `/diffusion/<id>/...`
-// Receivers are configured to listen to only one of these forms, so something could break
-// if e.g. a repository which used to only have a call sign is given a short name
-// (the priority is decided by Phabricator)
-//
-// So make a request for every clone URI, not only the preferred one.
-$clone_uris = (new PhabricatorRepositoryQuery())
-  ->setViewer(PhabricatorUser::getOmnipotentUser())
-  ->withPHIDs([$repository->getPHID()])
-  ->needURIs(true)
-  ->executeOne()
-  ->getCloneURIs();
-$clone_uris = array_unique(
-  array_map(
-    function (PhabricatorRepositoryURI $uri): string {
-      return (string)$uri->getEffectiveURI();
-    },
-    $clone_uris));
+// Make a request for every clone URI, not only the preferred one.
+$clone_uris = phlab_clone_uris($repository);
 
 $futures = [];
 foreach (phutil_split_lines($stdin, false) as $line) {

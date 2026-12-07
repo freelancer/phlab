@@ -82,6 +82,7 @@ phutil_register_library_map(array(
     'PhabricatorViewPolicyHeraldAction' => 'applications/policy/herald/PhabricatorViewPolicyHeraldAction.php',
     'PhabricatorViewPolicyHeraldActionTestCase' => 'applications/policy/herald/__tests__/PhabricatorViewPolicyHeraldActionTestCase.php',
     'PhlabCelerityResources' => 'applications/celerity/resources/PhlabCelerityResources.php',
+    'PhlabCloneURIsTestCase' => 'utils/__tests__/PhlabCloneURIsTestCase.php',
     'PhlabConfigOptions' => 'applications/config/option/PhlabConfigOptions.php',
     'PhlabEditEngineTextCommentAction' => 'applications/transactions/commentaction/PhlabEditEngineTextCommentAction.php',
     'PhlabLibraryTestCase' => '__tests__/PhlabLibraryTestCase.php',
@@ -108,6 +109,7 @@ phutil_register_library_map(array(
     'TransactionCommentEditConduitAPIMethodTestCase' => 'applications/transactions/conduit/__tests__/TransactionCommentEditConduitAPIMethodTestCase.php',
   ),
   'function' => array(
+    'phlab_clone_uris' => 'utils/utils.php',
     'varsprintf' => 'utils/utils.php',
   ),
   'xmap' => array(
@@ -187,6 +189,7 @@ phutil_register_library_map(array(
     'PhabricatorViewPolicyHeraldAction' => 'HeraldAction',
     'PhabricatorViewPolicyHeraldActionTestCase' => 'PhabricatorTestCase',
     'PhlabCelerityResources' => 'CelerityResourcesOnDisk',
+    'PhlabCloneURIsTestCase' => 'PhabricatorTestCase',
     'PhlabConfigOptions' => 'PhabricatorApplicationConfigOptions',
     'PhlabEditEngineTextCommentAction' => 'PhabricatorEditEngineCommentAction',
     'PhlabLibraryTestCase' => 'PhutilLibraryTestCase',
